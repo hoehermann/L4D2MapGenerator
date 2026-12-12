@@ -170,4 +170,10 @@ if __name__ == "__main__":
       with open(args.cfgfile, "w") as file:
         file.write(base.generateNavMeshScript())
     except IOError:
-      print("Could not write %s."%(args.cfgfile))
+      fallback = os.path.join(os.path.dirname(os.path.abspath(args.outfile)), os.path.splitext(os.path.basename(args.outfile))[0] + ".cfg")
+      try:
+        with open(fallback, "w") as file:
+          file.write(base.generateNavMeshScript())
+        print("Could not write %s, wrote the nav script to %s instead."%(args.cfgfile, fallback))
+      except IOError:
+        print("Could not write %s."%(args.cfgfile))
