@@ -76,12 +76,12 @@ def selectAndTryToAddTile(base, tiles, blockingBoxes):
   success = tryAddTile(base, tile, blockingBoxes)
   if success and tile.getOnce():
     # a tile weighted with an "N_" prefix sits in the pool N+1 times: drop every copy
-    tiles[:] = [t for t in tiles if t is not tile]
+    tiles[:] = [t for t in tiles if t.family != tile.family]
     print("Removed tile from pool because it specified to be added only once.")
   return success
     
-def loadTiles(path):
-  """Loads all tiles from a directory"""
+def loadTiles(path, rotate=True):
+  """Loads all tiles from a directory. With rotate, every tile also enters the pool turned by 90, 180 and 270 degrees."""
   starts = []
   tiles = []
   finales = []
@@ -92,27 +92,28 @@ def loadTiles(path):
       print("Loading "+basename)
       maptile = MapTile.MapTile()
       maptile.fromfile(path+filename)
+      variants = [maptile] + ([maptile.rotated(k) for k in (1, 2, 3)] if rotate else [])
       if filename[:5] == "start":
-        starts.append(maptile)
+        starts.extend(variants)
       elif filename[:6] == "finale":
-        finales.append(maptile)
+        finales.extend(variants)
       else:
         if filename[:4] == "once":
-          maptile.setOnce(True)
-        tiles.append(maptile)
-        try: 
+          for variant in variants:
+            variant.setOnce(True)
+        try:
           repeat = int(basename.split('_')[0])
           print("Tile is %d times more likely to be chosen."%(repeat))
-          for i in range(repeat):
-            tiles.append(maptile)
         except ValueError:
-          pass
+          repeat = 0
+        for variant in variants:
+          tiles.extend([variant]*(repeat+1))
   return (starts, tiles, finales)
     
-def generate(tilesdir, seed, tilecount):
+def generate(tilesdir, seed, tilecount, rotate=True):
   """Builds one map. Returns (base, tilesAdded, finaleAdded); base is already closed."""
   random.seed(seed)
-  starts, tiles, finales = loadTiles(tilesdir)
+  starts, tiles, finales = loadTiles(tilesdir, rotate)
   base = random.choice(starts)
   finale = random.choice(finales)
   blockingBoxes = [base.bounds]
@@ -142,6 +143,7 @@ if __name__ == "__main__":
   parser.add_argument("--outfile", help="path to store the output file to", default="combined.vmf")
   parser.add_argument("--seed", type=int, help="Seed to initialize the pseudo-random number generator with. This random seed affects the selection of tiles and connections. Different values lead to completely different map layouts.", default=42)
   parser.add_argument("--tilecount", type=int, help="How many tiles there should be in the map.", default=19)
+  parser.add_argument("--no-rotate", action="store_true", help="Do not use the tiles rotated by 90, 180 and 270 degrees.")
   parser.add_argument("--tries", type=int, default=50, help="How many consecutive seeds (seed, seed+1, ...) to try until a map with a finale is found. A map without a finale is not playable, so it is never written. Use 1 for the old single-shot behaviour.")
   args = parser.parse_args()
   if not args.tilesdir.endswith(("/", os.sep)):
@@ -151,7 +153,7 @@ if __name__ == "__main__":
   for attempt in range(max(args.tries, 1)):
     seed = args.seed + attempt
     print("=== Attempt %d, seed %d ==="%(attempt+1, seed))
-    candidate, tilesAdded, finaleAdded = generate(args.tilesdir, seed, args.tilecount)
+    candidate, tilesAdded, finaleAdded = generate(args.tilesdir, seed, args.tilecount, not args.no_rotate)
     if finaleAdded and tilesAdded == args.tilecount:
       base = candidate
       print("Seed %d produced a complete map (%d tiles and finale)."%(seed, tilesAdded))

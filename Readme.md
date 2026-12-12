@@ -33,7 +33,13 @@ CC BY-SA 3.0
 - `once_` tiles are removed from the pool in every weighted copy; `--seed`/`--tilecount` are integers; deprecated `numpy.fromstring` text mode replaced; files use LF.
 - `validate_vmf.py` and a GitHub Action generate ten seeds and validate each.
 
-**Verified:** generation and the file checks above, on Python 3.13 / NumPy 2.5. **Not verified:** vbsp compile, Hammer load and the in-game nav mesh need a Left 4 Dead 2 install, which was not available. The nav mesh problem noted above is therefore still open.
+**Verified:** generation, the file checks above and the flood fill (all four new sets, ten seeds each, no leak, finale reachable), on Python 3.13 / NumPy 2.5. **Not verified:** vbsp compile, Hammer load and the in-game nav mesh need a Left 4 Dead 2 install, which was not available. The nav mesh problem noted above is therefore still open.
+
+## Tile rotation and tile sets
+- Every tile is also used turned by 90, 180 and 270 degrees (`--no-rotate` turns it off). Rotation moves planes, origins, `angles`, texture axes, displacement vectors, overlay basis vectors and door hinge `axis`; `selftest.py` checks that four turns are the identity and that rotating twice by 90 equals 180.
+- Translation now also moves displacement `startposition` and door hinge `axis`, which it previously left behind.
+- New procedural sets from `make_tiles.py`: `corridor`, `sewer`, `hospital`, `street` (11 tiles each: start, finale, straights, corner, tee, cross, dead end, pillar hall, rooms). Use `--tilesdir tiles/sewer`. They are plain dev-texture boxes to dress in Hammer; regenerate with `python3 make_tiles.py`.
+- `python3 validate_vmf.py map.vmf --reach` flood fills the free space from the start to the finale marker and reports leaks. Exact for the procedural sets; coarse for the office set (sloped brushes), where problems are only warnings.
 
 ## Included Features:
 - Nonlinear levels

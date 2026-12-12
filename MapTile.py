@@ -99,6 +99,7 @@ class MapTile:
     self.filename = filename
     self.analyzePortals()
     self.once = False
+    self.family = filename # rotated variants share the family of the tile they came from
     
   def deepcopy(self):
     """Returns a deep copy of this map"""
@@ -108,7 +109,17 @@ class MapTile:
     deepcopy.doors = copy.deepcopy(self.doors)
     deepcopy.filename = self.filename
     deepcopy.once = self.once
+    deepcopy.family = self.family
     return deepcopy
+
+  def rotated(self, quarterTurns):
+    """Returns a copy rotated by quarterTurns * 90 degrees around Z, with bounds and portals recomputed"""
+    copy_ = self.deepcopy()
+    copy_.map.root.RotateRecurse(quarterTurns)
+    copy_.bounds = copy_.map.root.GetBoundsRecurse()
+    copy_.filename = "%s@%d" % (self.filename, 90*(quarterTurns % 4))
+    copy_.analyzePortals()
+    return copy_
   
   def setOnce(self, o):
     self.once = o

@@ -1,11 +1,49 @@
 import numpy
 import copy
+import re
 
 MAX_MATERIAL_SIZE = 1024
 
 def parseNumbers(text):
   """Parses a whitespace separated list of numbers (numpy.fromstring text mode is deprecated)"""
   return numpy.array(text.split(), dtype=float)
+
+NUMBER = re.compile(r"-?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?")
+
+def formatNumber(value):
+  """Formats a number for a VMF value: integers without a decimal point, no float noise"""
+  value = round(float(value), 6)
+  return str(int(value)) if value == int(value) else repr(value)
+
+def mapTriples(text, transform, maxTriples=None):
+  """Applies transform (list of 3 floats -> list of 3 floats) to every consecutive number triple in text,
+  keeping brackets, commas and any trailing numbers (such as a texture scale) exactly as they were."""
+  matches = list(NUMBER.finditer(text))
+  count = len(matches)//3
+  if maxTriples is not None:
+    count = min(count, maxTriples)
+  out, last = [], 0
+  for t in range(count):
+    group = matches[3*t:3*t+3]
+    for match, value in zip(group, transform([float(m.group()) for m in group])):
+      out.append(text[last:match.start()])
+      out.append(formatNumber(value))
+      last = match.end()
+  out.append(text[last:])
+  return "".join(out)
+
+def rotateZ(vector, quarterTurns):
+  """Rotates a vector counter-clockwise around the Z axis in 90 degree steps"""
+  x, y, z = vector
+  for _ in range(quarterTurns % 4):
+    x, y = -y, x
+  return [x, y, z]
+
+# Properties holding a world position (move with the tile) or a direction/offset (only rotate with it)
+POSITION_PROPERTIES = ("startposition", "axis")
+ROTATED_PROPERTIES = ("startposition", "axis", "BasisOrigin", "BasisU", "BasisV", "BasisNormal", "_shadoworiginoffset")
+ANGLE_PROPERTIES = ("angles", "ajarangles")
+DISPLACEMENT_VECTOR_NODES = ("normals", "offsets", "offset_normals")
 
 def indent(depth):
   """Returns a whitespace string simulating an intendation of depth depth"""
@@ -158,8 +196,37 @@ class VMFNode:
     elif self.plane is not None:
       self.translatePlane(vector)
       self.TranslateMaterial(vector)
+    for key in POSITION_PROPERTIES: # displacement start and door hinge axis are world positions too
+      if key in self.properties:
+        self.properties[key] = mapTriples(self.properties[key], lambda v: [v[0]+vector[0], v[1]+vector[1], v[2]+vector[2]])
     for child in self.children:
       child = child.TranslateRecurse(vector)
+    return self
+
+  def RotateRecurse(self, quarterTurns):
+    """Recursively rotates this node and its children by quarterTurns * 90 degrees counter-clockwise around the world Z axis.
+    Texture offsets stay valid because the axis vectors rotate with the geometry."""
+    quarterTurns %= 4
+    if quarterTurns == 0:
+      return self
+    if self.origin is not None:
+      self.origin = numpy.int_(numpy.rint(rotateZ(self.origin, quarterTurns)))
+    if self.plane is not None:
+      self.plane = numpy.int_(numpy.rint([rotateZ(corner, quarterTurns) for corner in self.plane]))
+    for key in ROTATED_PROPERTIES:
+      if key in self.properties:
+        self.properties[key] = mapTriples(self.properties[key], lambda v: rotateZ(v, quarterTurns))
+    for key in ANGLE_PROPERTIES:
+      if key in self.properties:
+        self.properties[key] = mapTriples(self.properties[key], lambda v: [v[0], (v[1]+90*quarterTurns) % 360, v[2]])
+    for key in ("uaxis", "vaxis"):
+      if key in self.properties:
+        self.properties[key] = mapTriples(self.properties[key], lambda v: rotateZ(v, quarterTurns), 1)
+    if self.name in DISPLACEMENT_VECTOR_NODES:
+      for key in self.properties:
+        self.properties[key] = mapTriples(self.properties[key], lambda v: rotateZ(v, quarterTurns))
+    for child in self.children:
+      child.RotateRecurse(quarterTurns)
     return self
       
   def ToStringRecurse(self,depth):
