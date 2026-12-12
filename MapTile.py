@@ -1,5 +1,5 @@
 from VMFFile import VMFFile
-from VMFNode import getBounds
+from VMFNode import VMFNode, getBounds
 import copy
 import numpy
 
@@ -256,9 +256,29 @@ class MapTile:
             # TODO: the wrong door is removed
             self.mend(self,(direction,doorNode.properties["id"],otherDoorNode.properties["id"]), (zeroVector, portal, findPortalOnSolid(otherDoorNode)))
     
+  def ensurePlayerStart(self):
+    """The combined map must contain an info_player_start: mend() strips them from every appended tile and
+    the start tile only carries info_survivor_position entities. Without one the map has no spawn point.
+    A new one is placed on the first info_survivor_position (the start tile comes first in the file)."""
+    if self.map.root.FindRecurse(lambda node : node.name == "entity" and node.properties.get("classname") == "info_player_start"):
+      return False
+    positions = self.map.root.FindRecurse(lambda node : node.name == "entity" and node.properties.get("classname") == "info_survivor_position")
+    if not positions:
+      print("WARNING: no info_survivor_position found, cannot add an info_player_start")
+      return False
+    spawn = VMFNode("entity")
+    spawn.properties["id"] = str(self.map.root.GetMaximumIdRecurse(0) + 1)
+    spawn.properties["classname"] = "info_player_start"
+    spawn.properties["angles"] = positions[0].properties.get("angles", "0 0 0")
+    spawn.SetOrigin(positions[0].GetOrigin())
+    self.map.root.AddChild(spawn)
+    print("Added info_player_start at %s"%(spawn.GetOrigin()))
+    return True
+
   def close(self):
     """Remove remaining door entities from the outside of the map so it becomes compilable."""
     self.detectLoops()
+    self.ensurePlayerStart()
     # TODO: sometimes not all remaining doors are removed
     removed = 0
     for direction in list(self.doors.keys()):
