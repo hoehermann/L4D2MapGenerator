@@ -75,8 +75,9 @@ def selectAndTryToAddTile(base, tiles, blockingBoxes):
   print("Chose tile "+os.path.basename(tile.filename))
   success = tryAddTile(base, tile, blockingBoxes)
   if success and tile.getOnce():
-    tiles.remove(tile)
-    print("Removed tile from pool because it specified to be addeed only once.")
+    # a tile weighted with an "N_" prefix sits in the pool N+1 times: drop every copy
+    tiles[:] = [t for t in tiles if t is not tile]
+    print("Removed tile from pool because it specified to be added only once.")
   return success
     
 def loadTiles(path):
@@ -108,6 +109,30 @@ def loadTiles(path):
           pass
   return (starts, tiles, finales)
     
+def generate(tilesdir, seed, tilecount):
+  """Builds one map. Returns (base, tilesAdded, finaleAdded); base is already closed."""
+  random.seed(seed)
+  starts, tiles, finales = loadTiles(tilesdir)
+  base = random.choice(starts)
+  finale = random.choice(finales)
+  blockingBoxes = [base.bounds]
+
+  tilesAdded = 0
+  for i in range(tilecount*len(tiles)):
+    if not tiles:
+      break
+    if selectAndTryToAddTile(base, tiles, blockingBoxes):
+      tilesAdded += 1
+    if tilesAdded == tilecount:
+      break
+  print("%d tiles added"%(tilesAdded))
+
+  finaleAdded = addTile(base, finale, blockingBoxes)
+  if not finaleAdded:
+    print("ERROR: Failed to append final \"finale\" tile.")
+  base.close()
+  return (base, tilesAdded, finaleAdded)
+
 if __name__ == "__main__":
   """Main program"""
 
@@ -115,39 +140,32 @@ if __name__ == "__main__":
   parser.add_argument("--tilesdir", help="directory to load the tiles from", default="tiles/office/")
   parser.add_argument("--cfgfile", help="path to store the script for generating the navigation mesh to", default="../../../left4dead2/cfg/combined.cfg")
   parser.add_argument("--outfile", help="path to store the output file to", default="combined.vmf")
-  parser.add_argument("--seed", help="Seed to initialize the pseudo-random number generator with. This random seed affects the selection of tiles and connections. Different values lead to completely different map layouts.", default=42)
-  parser.add_argument("--tilecount", help="How many tiles there should be in the map.", default=19)
+  parser.add_argument("--seed", type=int, help="Seed to initialize the pseudo-random number generator with. This random seed affects the selection of tiles and connections. Different values lead to completely different map layouts.", default=42)
+  parser.add_argument("--tilecount", type=int, help="How many tiles there should be in the map.", default=19)
+  parser.add_argument("--tries", type=int, default=50, help="How many consecutive seeds (seed, seed+1, ...) to try until a map with a finale is found. A map without a finale is not playable, so it is never written. Use 1 for the old single-shot behaviour.")
   args = parser.parse_args()
-  random.seed(args.seed)
-  
-  starts, tiles, finales = loadTiles(args.tilesdir)
-  base = random.choice(starts)
-  finale = random.choice(finales)
-  blockingBoxes = [base.bounds]
+  if not args.tilesdir.endswith(("/", os.sep)):
+    args.tilesdir += "/"
 
-  tilesAdded = 0
-  for i in range(args.tilecount*len(tiles)):
-    if selectAndTryToAddTile(base, tiles, blockingBoxes):
-      tilesAdded += 1
-    if tilesAdded == args.tilecount:
+  base = None
+  for attempt in range(max(args.tries, 1)):
+    seed = args.seed + attempt
+    print("=== Attempt %d, seed %d ==="%(attempt+1, seed))
+    candidate, tilesAdded, finaleAdded = generate(args.tilesdir, seed, args.tilecount)
+    if finaleAdded and tilesAdded == args.tilecount:
+      base = candidate
+      print("Seed %d produced a complete map (%d tiles and finale)."%(seed, tilesAdded))
       break
-  print("%d tiles added"%(tilesAdded))
-      
-  if not addTile(base, finale, blockingBoxes):
-    print("ERROR: Failed to append final \"finale\" tile.")
-  else:
-    pass
-    
-  base.close()
+    print("Seed %d discarded (%d/%d tiles, finale %s)."%(seed, tilesAdded, args.tilecount, "placed" if finaleAdded else "missing"))
+  if base is None:
+    raise SystemExit("No complete map after %d attempt(s); try another --seed, fewer --tilecount or more --tries."%(max(args.tries, 1)))
 
-  file = open(args.outfile,"w")
-  file.write(base.map.root.ToStringRecurse(0))
-  file.close()
+  with open(args.outfile, "w") as file:
+    file.write(base.map.root.ToStringRecurse(0))
 
   if args.cfgfile:
     try:
-      file = open(args.cfgfile,"w")
-      file.write(base.generateNavMeshScript())
-      file.close()
+      with open(args.cfgfile, "w") as file:
+        file.write(base.generateNavMeshScript())
     except IOError:
       print("Could not write %s."%(args.cfgfile))

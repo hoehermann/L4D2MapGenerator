@@ -3,6 +3,10 @@ import copy
 
 MAX_MATERIAL_SIZE = 1024
 
+def parseNumbers(text):
+  """Parses a whitespace separated list of numbers (numpy.fromstring text mode is deprecated)"""
+  return numpy.array(text.split(), dtype=float)
+
 def indent(depth):
   """Returns a whitespace string simulating an intendation of depth depth"""
   out = ""
@@ -23,7 +27,8 @@ def getBounds(points):
   
 def planeNormal(plane):
   """Returns the normal vector for the given plane specified by three 3D points"""
-  normal = numpy.cross(plane[0]-plane[1],plane[2]-plane[0])  magnitude = numpy.max(numpy.absolute(normal))
+  normal = numpy.cross(plane[0]-plane[1],plane[2]-plane[0])
+  magnitude = numpy.max(numpy.absolute(normal))
   normal //= magnitude 
   # [0 -1 0] -> south, [0 1 0] -> north
   # redundant? is it in vaxis and uaxis?
@@ -82,13 +87,13 @@ class VMFNode:
        Also translates the BasisOrigin property vectors along the given vector (used by info_overlay entities)."""
     self.origin = self.origin + vector
     if "BasisOrigin" in self.properties:
-      basisOrigin = numpy.int_(numpy.rint(numpy.fromstring(self.properties["BasisOrigin"], dtype=float, sep=' ')).reshape(3))
+      basisOrigin = numpy.int_(numpy.rint(parseNumbers(self.properties["BasisOrigin"])).reshape(3))
       basisOrigin = basisOrigin + vector
       self.properties["BasisOrigin"] = vectorToString(basisOrigin)
   
   def SetOrigin(self,origin):
     """Sets the node's origin property to the given string"""
-    self.origin = numpy.int_(numpy.rint(numpy.fromstring(origin, dtype=float, sep=' ')).reshape(3))
+    self.origin = numpy.int_(numpy.rint(parseNumbers(origin)).reshape(3))
     
   def GetOrigin(self):
     """Returns the node's origin property as a VMF compatible integer string"""
@@ -97,7 +102,7 @@ class VMFNode:
   def SetPlane(self,plane):
     """Sets the node's plane property to the given string"""
     plane = plane.replace('(','').replace(')','')
-    self.plane = numpy.int_(numpy.rint(numpy.fromstring(plane, dtype=float, sep=' ')).reshape((3,3)))
+    self.plane = numpy.int_(numpy.rint(parseNumbers(plane)).reshape((3,3)))
     
   def GetPlane(self):
     """Returns the node's plane property as a VMF compatible integer list string"""
@@ -181,10 +186,8 @@ class VMFNode:
     if "id" in self.properties:
       self.properties["id"] = str(int(self.properties["id"]) + increase)
     if "sides" in self.properties and self.properties["sides"]:
-      sides = self.properties["sides"].split(" ")
-      self.properties["sides"] = ""
-      for side in sides:
-        self.properties["sides"] += str(int(side) + increase)
+      sides = self.properties["sides"].split()
+      self.properties["sides"] = " ".join(str(int(side) + increase) for side in sides)
     for child in self.children:
       child = child.IncreaseIdRecurse(increase)
     return self
@@ -234,7 +237,7 @@ class VMFNode:
   def DeleteRecurse(self,predicate):
     """Recursively delete all nodes matching the predicate"""
     removed = 0
-    for child in self.children:
+    for child in list(self.children): # iterate a copy: removing while iterating skips the next sibling
       if predicate(child):
         self.children.remove(child)
         removed += 1

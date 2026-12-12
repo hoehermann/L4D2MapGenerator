@@ -1,7 +1,7 @@
 ## About:
 This is a proof of concept random map generator for Source Based games.  
 It is intended to create levels from random map tiles for Left 4 Dead 2.  
-This project is abandoned. Pick it up, if you like!  
+Originally abandoned; now maintained as the map generator of the SHADW modding stack (see `shadw-modding`, adapter `l4d2-hammer`).  
 Created by Mc$core, ask him for help. Knowledge of Python programming required.  
 http://www.hehoe.de/mcs  
 CC BY-SA 3.0
@@ -20,9 +20,20 @@ CC BY-SA 3.0
 * Restart L4D2 and start playing!
 
 ## Advanced Usage:
-* Edit `combiner.py` and change the seed and/or `NUMBER_OF_TILES` for different maps.
+* Use `--seed N` and `--tilecount N` for different maps. The generator tries `--tries` consecutive seeds (default 50) until one yields all tiles *and* the finale, and never writes an incomplete map.
+* Run `python3 validate_vmf.py combined.vmf --tiles tiles/office/` to check the result (duplicate IDs, spawn point, nav markers) and the tile set.
 * In case the final map cannot be added, try a different setting or tweak the map in Hammer.
 * Create additional tiles or new tile sets (see below)
+
+## Changes since the original release
+- Finale is guaranteed: the old single-shot run lost the finale for 5 of 8 test seeds and wrote a map that could not be finished. Now a seed is retried until the map is complete.
+- `info_player_start` is added on the first `info_survivor_position`: the combiner stripped every one from appended tiles and the start tile had none, so the output had no spawn entity.
+- `DeleteRecurse` no longer skips the sibling after a deleted node (this was the `TODO: sometimes not all remaining doors are removed`).
+- `sides` lists of overlays keep their separating spaces when IDs are shifted (they were glued into one number).
+- `once_` tiles are removed from the pool in every weighted copy; `--seed`/`--tilecount` are integers; deprecated `numpy.fromstring` text mode replaced; files use LF.
+- `validate_vmf.py` and a GitHub Action generate ten seeds and validate each.
+
+**Verified:** generation and the file checks above, on Python 3.13 / NumPy 2.5. **Not verified:** vbsp compile, Hammer load and the in-game nav mesh need a Left 4 Dead 2 install, which was not available. The nav mesh problem noted above is therefore still open.
 
 ## Included Features:
 - Nonlinear levels
